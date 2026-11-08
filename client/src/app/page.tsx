@@ -526,9 +526,6 @@ function DashboardContent() {
                     </div>
                   </div>
                 </div>
-
-                {/* KI Bull vs. Bear Card nur anzeigen, wenn aktiviert */}
-                {isAiEnabled && <BullBearCard symbol={ticker} />}
                 
                 {/* Chart */}
                 <StockChart
@@ -538,6 +535,8 @@ function DashboardContent() {
                   displayCurrency={displayCurrency}
                   fxRateEURUSD={fxRate}
                 />
+                {/* KI Bull vs. Bear Card nur anzeigen, wenn aktiviert */}
+                {isAiEnabled && <BullBearCard symbol={ticker} />}
               </>
             )}
           </div>
