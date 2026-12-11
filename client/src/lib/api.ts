@@ -487,6 +487,38 @@ export interface BullBearAnalysis {
   generated_at?: string;
 }
 
+export interface FundamentalOverviewResponse {
+  valuation_rating: "Undervalued" | "Fair" | "Overvalued";
+  profitability_summary: string;
+  balance_sheet_health: string;
+  key_strengths: string[];
+  key_risks: string[];
+  generated_at?: string;
+}
+
+export async function fetchFundamentalOverview(
+  symbol: string,
+  signal: AbortSignal,
+  forceRefresh: boolean = false
+): Promise<FundamentalOverviewResponse> {
+  const query = forceRefresh ? "?force_refresh=true" : "";
+  const res = await fetch(
+    `${BASE_URL}/ai/fundamental-overview/${encodeURIComponent(symbol.trim().toUpperCase())}${query}`,
+    {
+      headers: getAuthHeaders(),
+      signal,
+    }
+  );
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || "Fundamentale Übersicht konnte nicht geladen werden."
+    );
+  }
+  return res.json();
+}
+
 export async function fetchBullBearAnalysis(
   symbol: string,
   forceRefresh: boolean = false

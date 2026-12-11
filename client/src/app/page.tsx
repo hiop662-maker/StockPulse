@@ -33,6 +33,7 @@ import {
   PanelLeft,
 } from "lucide-react";
 import { BullBearCard } from "@/components/BullBearCard";
+import { FundamentalOverviewCard } from "@/components/ai/FundamentalOverviewCard";
 
 function DashboardContent() {
   const router = useRouter();
@@ -274,7 +275,7 @@ function DashboardContent() {
   const timeString = hasMounted ? lastUpdated.toLocaleTimeString("de-DE") : "";
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="h-dvh min-h-0 bg-slate-950 text-slate-100 flex flex-col font-sans">
       {/* Header */}
       <header className="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30 px-6 py-3 flex items-center justify-between h-[57px]">
         <div className="flex items-center gap-3">
@@ -386,7 +387,7 @@ function DashboardContent() {
       </header>
 
       {/* Main Body Layout mit linksseitiger Watchlist-Sidebar (#28 & #29) */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="min-h-0 flex-1 flex overflow-hidden">
         <WatchlistSidebar
           isOpen={isSidebarOpen}
           onClose={() => setIsSidebarOpen(false)}
@@ -402,7 +403,7 @@ function DashboardContent() {
         />
 
         {/* Hauptinhalt passt sich flexibel der Sidebar an */}
-        <main className="flex-1 overflow-y-auto p-6 transition-all duration-300">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto p-6 transition-all duration-300">
           <div className="max-w-7xl mx-auto space-y-6">
             {fetchError ? (
               <StockErrorState
@@ -535,6 +536,9 @@ function DashboardContent() {
                   displayCurrency={displayCurrency}
                   fxRateEURUSD={fxRate}
                 />
+                {user && isAiEnabled && (
+                  <FundamentalOverviewCard symbol={ticker} />
+                )}
                 {/* KI Bull vs. Bear Card nur anzeigen, wenn aktiviert */}
                 {isAiEnabled && <BullBearCard symbol={ticker} />}
               </>

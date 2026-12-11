@@ -40,6 +40,10 @@ export const WatchlistSidebar: React.FC<WatchlistSidebarProps> = ({
   displayCurrency,
   fxRate,
 }) => {
+  const widthClasses = isOpen
+    ? "w-[calc(100vw-1rem)] max-w-80 md:w-72 xl:w-80"
+    : "w-[calc(100vw-1rem)] max-w-80 md:w-0";
+
   return (
     <>
       {/* Mobile Overlay */}
@@ -53,14 +57,14 @@ export const WatchlistSidebar: React.FC<WatchlistSidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed md:sticky top-[57px] left-0 z-40 h-[calc(100vh-57px)] w-80 bg-slate-900/95 md:bg-slate-900/60 backdrop-blur-md border-r border-slate-800/80 flex flex-col transition-all duration-300 ease-in-out shrink-0 ${
+        className={`fixed md:sticky top-[57px] md:top-0 bottom-0 md:bottom-auto left-0 z-40 md:h-full min-w-0 ${widthClasses} bg-slate-900/95 md:bg-slate-900/60 backdrop-blur-md border-r border-slate-800/80 flex flex-col transition-all duration-300 ease-in-out shrink-0 ${
           isOpen
-            ? "translate-x-0 md:w-80 md:opacity-100"
-            : "-translate-x-full md:w-0 md:opacity-0 md:overflow-hidden md:border-r-0 pointer-events-none"
+            ? "translate-x-0 md:opacity-100"
+            : "-translate-x-full md:opacity-0 md:overflow-hidden md:border-r-0 pointer-events-none"
         }`}
       >
         {/* Sidebar Header */}
-        <div className="p-4 border-b border-slate-800/80 flex items-center justify-between min-w-[320px]">
+        <div className="min-w-0 p-4 border-b border-slate-800/80 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bookmark className="w-4 h-4 text-indigo-400" />
             <h2 className="font-semibold text-sm tracking-tight text-slate-200">
@@ -81,7 +85,7 @@ export const WatchlistSidebar: React.FC<WatchlistSidebarProps> = ({
         </div>
 
         {/* Aktuellen Ticker speichern Action */}
-        <div className="p-3 border-b border-slate-800/60 bg-slate-950/40 min-w-[320px]">
+        <div className="min-w-0 p-3 border-b border-slate-800/60 bg-slate-950/40">
           <button
             type="button"
             onClick={onToggleCurrent}
@@ -108,7 +112,7 @@ export const WatchlistSidebar: React.FC<WatchlistSidebarProps> = ({
         </div>
 
         {/* Item-Liste mit Skeleton-Loader */}
-        <div className="flex-1 overflow-y-auto p-2 space-y-1 min-w-[320px]">
+        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-2 space-y-1">
           {isLoading && items.length === 0 ? (
             <div className="p-2 space-y-2">
               {[1, 2, 3, 4].map((n) => (
