@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.ai import router as ai_router
+from app.api.ai import versioned_ai_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.market import router as market_router
@@ -42,6 +43,7 @@ app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(market_router, prefix=settings.API_V1_STR)
 app.include_router(chat_router, prefix=settings.API_V1_STR)
 app.include_router(ai_router, prefix=settings.API_V1_STR)
+app.include_router(versioned_ai_router)
 app.include_router(stocks_router, prefix=settings.API_V1_STR)
 app.include_router(watchlist_router, prefix=settings.API_V1_STR)
 

@@ -41,3 +41,15 @@ class BullBearAnalysis(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc).isoformat(),
         description="ISO-Zeitstempel der Analyse-Erstellung",
     )
+
+
+class FundamentalOverviewResponse(BaseModel):
+    valuation_rating: Literal["Undervalued", "Fair", "Overvalued"]
+    profitability_summary: str
+    balance_sheet_health: str
+    key_strengths: List[str]
+    key_risks: List[str]
+    generated_at: Optional[str] = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="ISO-Zeitstempel der Analyse-Erstellung",
+    )

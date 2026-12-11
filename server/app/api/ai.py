@@ -1,17 +1,45 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.api.auth import get_optional_current_user
+from app.api.auth import get_current_user, get_optional_current_user
 from app.db.models import User
 from app.db.session import get_db
-from app.schemas.ai import BullBearRequest, BullBearAnalysis
+from app.schemas.ai import (
+    BullBearRequest,
+    BullBearAnalysis,
+    FundamentalOverviewResponse,
+)
 from app.services.ai_advisor import ai_service
 from app.services.bull_bear_service import generate_bull_bear_analysis
+from app.services.fundamental_overview_service import generate_fundamental_overview
 
 router = APIRouter(prefix="/ai", tags=["AI Advisor"])
+versioned_ai_router = APIRouter(prefix="/api/v1/ai", tags=["AI Advisor"])
+
+
+@router.get(
+    "/fundamental-overview/{symbol}",
+    response_model=FundamentalOverviewResponse,
+)
+@versioned_ai_router.get(
+    "/fundamental-overview/{symbol}",
+    response_model=FundamentalOverviewResponse,
+)
+async def get_fundamental_overview(
+    symbol: str,
+    force_refresh: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return await generate_fundamental_overview(
+        symbol,
+        force_refresh=force_refresh,
+        user=current_user,
+        db=db,
+    )
 
 
 class ChatMessageModel(BaseModel):
