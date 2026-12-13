@@ -65,3 +65,14 @@ class TechnicalCheckResponse(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc).isoformat(),
         description="ISO-Zeitstempel der Analyse-Erstellung",
     )
+
+
+class PeerGroupMoatResponse(BaseModel):
+    moat_rating: Literal["None", "Narrow", "Wide"]
+    moat_sources: List[str]
+    competitive_advantage_summary: str
+    top_peers: List[str]
+    generated_at: Optional[str] = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="ISO-Zeitstempel der Analyse-Erstellung",
+    )

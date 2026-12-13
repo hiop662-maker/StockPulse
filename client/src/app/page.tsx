@@ -9,6 +9,7 @@ import {
   fetchWatchlistSummary,
   addToWatchlist,
   removeFromWatchlist,
+  searchStocksApi,
   StockQuote,
   ChartPoint,
   WatchlistSummaryItem,
@@ -35,6 +36,7 @@ import {
 import { BullBearCard } from "@/components/BullBearCard";
 import { FundamentalOverviewCard } from "@/components/ai/FundamentalOverviewCard";
 import { TechnicalChartCheckCard } from "@/components/ai/TechnicalChartCheckCard";
+import { PeerGroupMoatCard } from "@/components/ai/PeerGroupMoatCard";
 
 function DashboardContent() {
   const router = useRouter();
@@ -135,6 +137,31 @@ function DashboardContent() {
     const cleanSymbol = symbol.trim().toUpperCase();
     setTicker(cleanSymbol);
     updateUrlSymbol(cleanSymbol);
+  };
+
+  const handleSelectPeer = async (peerLabel: string) => {
+    const trimmed = peerLabel.trim();
+    if (!trimmed) return;
+
+    const tickerInParens = trimmed.match(/\(([A-Za-z0-9.\-]{1,12})\)\s*$/);
+    if (tickerInParens?.[1]) {
+      handleSelectStock(tickerInParens[1]);
+      return;
+    }
+
+    if (/^[A-Z0-9.\-]{1,10}$/.test(trimmed)) {
+      handleSelectStock(trimmed);
+      return;
+    }
+
+    try {
+      const matches = await searchStocksApi(trimmed);
+      if (matches.length > 0 && matches[0].symbol) {
+        handleSelectStock(matches[0].symbol);
+      }
+    } catch (err) {
+      console.warn("Peer-Ticker konnte nicht aufgelöst werden:", err);
+    }
   };
 
   // Watchlist Handlers (#28 & #29)
@@ -550,6 +577,12 @@ function DashboardContent() {
                 )}
                 {/* KI Bull vs. Bear Card nur anzeigen, wenn aktiviert */}
                 {isAiEnabled && <BullBearCard symbol={ticker} />}
+                {user && isAiEnabled && (
+                  <PeerGroupMoatCard
+                    symbol={ticker}
+                    onSelectPeer={handleSelectPeer}
+                  />
+                )}
               </>
             )}
           </div>
