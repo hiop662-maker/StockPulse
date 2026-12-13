@@ -53,3 +53,15 @@ class FundamentalOverviewResponse(BaseModel):
         default_factory=lambda: datetime.now(timezone.utc).isoformat(),
         description="ISO-Zeitstempel der Analyse-Erstellung",
     )
+
+
+class TechnicalCheckResponse(BaseModel):
+    trend: Literal["Bullish", "Bearish", "Neutral"]
+    support_level: Optional[float] = None
+    resistance_level: Optional[float] = None
+    summary: str
+    indicator_signals: List[str]
+    generated_at: Optional[str] = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat(),
+        description="ISO-Zeitstempel der Analyse-Erstellung",
+    )

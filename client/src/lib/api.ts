@@ -1,4 +1,4 @@
-﻿const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 
 export interface StockQuote {
   symbol: string;
@@ -514,6 +514,38 @@ export async function fetchFundamentalOverview(
     const errorData = await res.json().catch(() => ({}));
     throw new Error(
       errorData.detail || "Fundamentale Übersicht konnte nicht geladen werden."
+    );
+  }
+  return res.json();
+}
+
+export interface TechnicalCheckResponse {
+  trend: "Bullish" | "Bearish" | "Neutral";
+  support_level: number | null;
+  resistance_level: number | null;
+  summary: string;
+  indicator_signals: string[];
+  generated_at?: string;
+}
+
+export async function fetchTechnicalCheck(
+  symbol: string,
+  signal: AbortSignal,
+  forceRefresh: boolean = false
+): Promise<TechnicalCheckResponse> {
+  const query = forceRefresh ? "?force_refresh=true" : "";
+  const res = await fetch(
+    `${BASE_URL}/ai/technical-check/${encodeURIComponent(symbol.trim().toUpperCase())}${query}`,
+    {
+      headers: getAuthHeaders(),
+      signal,
+    }
+  );
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || "Technischer Chartcheck konnte nicht geladen werden."
     );
   }
   return res.json();

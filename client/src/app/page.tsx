@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { BullBearCard } from "@/components/BullBearCard";
 import { FundamentalOverviewCard } from "@/components/ai/FundamentalOverviewCard";
+import { TechnicalChartCheckCard } from "@/components/ai/TechnicalChartCheckCard";
 
 function DashboardContent() {
   const router = useRouter();
@@ -537,7 +538,15 @@ function DashboardContent() {
                   fxRateEURUSD={fxRate}
                 />
                 {user && isAiEnabled && (
-                  <FundamentalOverviewCard symbol={ticker} />
+                  <>
+                    <FundamentalOverviewCard symbol={ticker} />
+                    <TechnicalChartCheckCard
+                      symbol={ticker}
+                      baseCurrency={quote?.currency || "USD"}
+                      displayCurrency={displayCurrency}
+                      fxRate={fxRate}
+                    />
+                  </>
                 )}
                 {/* KI Bull vs. Bear Card nur anzeigen, wenn aktiviert */}
                 {isAiEnabled && <BullBearCard symbol={ticker} />}
