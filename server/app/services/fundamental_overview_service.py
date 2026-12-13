@@ -8,17 +8,21 @@ from typing import Any, Dict, Optional
 import yfinance as yf
 from fastapi import HTTPException
 from google import genai
-from google.genai import types
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import User
 from app.schemas.ai import FundamentalOverviewResponse
-from app.services.genai_client import get_genai_client, handle_genai_exception
+from app.services.genai_client import generate_structured_content, get_genai_client
+from app.services.ticker_info_cache import (
+    clear_ticker_info_cache,
+    get_or_fetch_ticker_info,
+)
 
 logger = logging.getLogger(__name__)
 
 CACHE_TTL_SECONDS = 24 * 60 * 60
+LLM_TIMEOUT_SECONDS = settings.AI_REQUEST_TIMEOUT_SECONDS
 _CACHE: Dict[str, Dict[str, Any]] = {}
 
 
@@ -41,8 +45,10 @@ def _save_to_cache(symbol: str, data: FundamentalOverviewResponse) -> None:
 def clear_fundamental_overview_cache(symbol: Optional[str] = None) -> None:
     if symbol:
         _CACHE.pop(symbol.strip().upper(), None)
+        clear_ticker_info_cache(symbol)
     else:
         _CACHE.clear()
+        clear_ticker_info_cache()
 
 
 def _finite_number(value: Any) -> Optional[float]:
@@ -55,7 +61,7 @@ def _finite_number(value: Any) -> Optional[float]:
 
 def _fetch_fundamental_data(symbol: str) -> Dict[str, Any]:
     stock = yf.Ticker(symbol)
-    info = stock.info or {}
+    info = get_or_fetch_ticker_info(symbol, lambda: stock.info or {})
     metrics = {
         "name": info.get("longName") or info.get("shortName") or symbol,
         "trailing_pe": _finite_number(info.get("trailingPE")),
@@ -207,31 +213,26 @@ async def generate_fundamental_overview(
     )
 
     try:
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=getattr(settings, "GEMINI_MODEL", "gemini-3.6-flash"),
+        result = await generate_structured_content(
+            client=client,
+            model=settings.GEMINI_MODEL,
             contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=(
-                    "Du bist ein unabhängiger Finanzanalyst. Gib keine Anlageberatung "
-                    "und keine Kauf- oder Verkaufsempfehlung."
-                ),
-                response_mime_type="application/json",
-                response_schema=FundamentalOverviewResponse,
-                temperature=0.2,
+            response_schema=FundamentalOverviewResponse,
+            system_instruction=(
+                "Du bist ein unabhängiger Finanzanalyst. Gib keine Anlageberatung "
+                "und keine Kauf- oder Verkaufsempfehlung."
             ),
+            temperature=0.2,
+            timeout_seconds=LLM_TIMEOUT_SECONDS,
+            service_name="fundamental_overview_service",
+            is_custom_key=is_custom_key,
+            error_detail="Die fundamentale KI-Analyse ist vorübergehend nicht verfügbar.",
         )
-        if not response.text:
-            raise ValueError("Gemini hat keine Analyse zurückgegeben.")
-        result = FundamentalOverviewResponse.model_validate_json(response.text)
         result.generated_at = datetime.now(timezone.utc).isoformat()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        handle_genai_exception(exc, is_custom_key=is_custom_key)
+    except (asyncio.TimeoutError, TimeoutError) as exc:
         raise HTTPException(
-            status_code=502,
-            detail="Die fundamentale KI-Analyse ist vorübergehend nicht verfügbar.",
+            status_code=504,
+            detail="Die fundamentale KI-Analyse hat das Zeitlimit überschritten. Bitte versuche es erneut.",
         ) from exc
 
     _save_to_cache(clean_symbol, result)

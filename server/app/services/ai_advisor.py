@@ -7,6 +7,7 @@ from google import genai
 from google.genai import types
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.models import User
 from app.services.genai_client import get_genai_client, handle_genai_exception
 
@@ -58,7 +59,7 @@ class AiAdvisorService:
                 )
 
         chat = client.chats.create(
-            model="gemini-3.6-flash",
+            model=settings.GEMINI_MODEL,
             history=chat_history,
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 from typing import Any, Dict, List, Optional
@@ -5,6 +6,8 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 import yfinance as yf
+
+from app.services.ticker_info_cache import get_or_fetch_ticker_info
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +160,11 @@ async def get_stock_quote(symbol: str):
         return cached_quote
 
     try:
-        ticker = yf.Ticker(clean_symbol)
-        info = ticker.info or {}
+        info = await asyncio.to_thread(
+            get_or_fetch_ticker_info,
+            clean_symbol,
+            lambda: yf.Ticker(clean_symbol).info or {},
+        )
 
         price = (
             info.get("currentPrice")

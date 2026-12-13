@@ -31,7 +31,7 @@ class FinancialAgent:
     def __init__(self):
         api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY")
         self.client = genai.Client(api_key=api_key) if api_key else None
-        self.model_name = "gemini-3.6-flash"
+        self.model_name = settings.GEMINI_MODEL
 
     def run(
         self,

@@ -9,18 +9,22 @@ from typing import Any, Dict, List, Optional
 import yfinance as yf
 from fastapi import HTTPException
 from google import genai
-from google.genai import types
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import User
 from app.schemas.ai import PeerGroupMoatResponse
-from app.services.genai_client import get_genai_client, handle_genai_exception
+from app.services.genai_client import generate_structured_content, get_genai_client
+from app.services.ticker_info_cache import (
+    clear_ticker_info_cache,
+    get_or_fetch_ticker_info,
+)
 
 logger = logging.getLogger(__name__)
 
 # 7 Tage TTL (Wettbewerbsstrukturen ändern sich selten kurzfristig)
 CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
+LLM_TIMEOUT_SECONDS = settings.AI_REQUEST_TIMEOUT_SECONDS
 _CACHE: Dict[str, Dict[str, Any]] = {}
 
 _INVALID_PEER_TOKENS = {
@@ -57,8 +61,10 @@ def _save_to_cache(symbol: str, data: PeerGroupMoatResponse) -> None:
 def clear_peer_group_moat_cache(symbol: Optional[str] = None) -> None:
     if symbol:
         _CACHE.pop(symbol.strip().upper(), None)
+        clear_ticker_info_cache(symbol)
     else:
         _CACHE.clear()
+        clear_ticker_info_cache()
 
 
 def _finite_number(value: Any) -> Optional[float]:
@@ -74,8 +80,7 @@ def _format_percentage(value: Optional[float]) -> str:
 
 
 def _fetch_company_profile(symbol: str) -> Dict[str, Any]:
-    stock = yf.Ticker(symbol)
-    info = stock.info or {}
+    info = get_or_fetch_ticker_info(symbol, lambda: yf.Ticker(symbol).info or {})
     summary = info.get("longBusinessSummary") or ""
     if isinstance(summary, str):
         summary = summary.strip()[:900]
@@ -223,34 +228,28 @@ async def get_peer_group_moat(
     )
 
     try:
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=getattr(settings, "GEMINI_MODEL", "gemini-3.6-flash"),
+        result = await generate_structured_content(
+            client=client,
+            model=settings.GEMINI_MODEL,
             contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=(
-                    "Du bist ein unabhängiger Aktienanalyst für Marktstruktur und "
-                    "Wettbewerbsvorteile (Economic Moat). Formuliere objektiv ohne Anlageberatung."
-                ),
-                response_mime_type="application/json",
-                response_schema=PeerGroupMoatResponse,
-                temperature=0.2,
+            response_schema=PeerGroupMoatResponse,
+            system_instruction=(
+                "Du bist ein unabhängiger Aktienanalyst für Marktstruktur und "
+                "Wettbewerbsvorteile (Economic Moat). Formuliere objektiv ohne Anlageberatung."
             ),
+            temperature=0.2,
+            timeout_seconds=LLM_TIMEOUT_SECONDS,
+            service_name="peer_group_moat_service",
+            is_custom_key=is_custom_key,
+            error_detail="Die Peer-Group- & Moat-Analyse ist vorübergehend nicht verfügbar.",
         )
-        if not response.text:
-            raise ValueError("Gemini hat keine Peer-Group- & Moat-Analyse zurückgegeben.")
-
-        result = PeerGroupMoatResponse.model_validate_json(response.text)
         result.top_peers = _sanitize_peers(result.top_peers, own_symbol=clean_symbol)
         result.moat_sources = _sanitize_moat_sources(result.moat_sources)
         result.generated_at = datetime.now(timezone.utc).isoformat()
-    except HTTPException:
-        raise
-    except Exception as exc:
-        handle_genai_exception(exc, is_custom_key=is_custom_key)
+    except (asyncio.TimeoutError, TimeoutError) as exc:
         raise HTTPException(
-            status_code=502,
-            detail="Die Peer-Group- & Moat-Analyse ist vorübergehend nicht verfügbar.",
+            status_code=504,
+            detail="Die Peer-Group- & Moat-Analyse hat das Zeitlimit überschritten. Bitte versuche es erneut.",
         ) from exc
 
     _save_to_cache(clean_symbol, result)

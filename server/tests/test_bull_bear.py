@@ -1,11 +1,7 @@
 import pytest
 from unittest.mock import AsyncMock, patch, ANY
-from fastapi.testclient import TestClient
-from app.main import app
 from app.schemas.ai import BullBearAnalysis
 from app.services.bull_bear_service import clear_bull_bear_cache
-
-client = TestClient(app)
 
 MOCK_ANALYSIS_DATA = {
     "symbol": "NVDA",
@@ -34,18 +30,32 @@ def reset_cache():
     clear_bull_bear_cache()
 
 
-def test_bull_bear_missing_body():
+@patch("app.api.ai.generate_bull_bear_analysis", new_callable=AsyncMock)
+def test_bull_bear_requires_authentication(mock_generate, client):
+    response = client.post("/api/ai/bull-bear", json={"symbol": "NVDA"})
+    versioned_response = client.post("/api/v1/ai/bull-bear", json={"symbol": "NVDA"})
+
+    assert response.status_code == 401
+    assert versioned_response.status_code == 401
+    mock_generate.assert_not_called()
+
+
+def test_bull_bear_missing_body(client, auth_headers):
     """Fehlender Body muss 422 Unprocessable Entity werfen."""
-    response = client.post("/api/ai/bull-bear", json={})
+    response = client.post("/api/ai/bull-bear", json={}, headers=auth_headers)
     assert response.status_code == 422
 
 
 @patch("app.api.ai.generate_bull_bear_analysis", new_callable=AsyncMock)
-def test_bull_bear_success_default_cache(mock_generate):
+def test_bull_bear_success_default_cache(mock_generate, client, auth_headers):
     """Erfolgreicher Aufruf mit Default force_refresh=False und Prüfung von generated_at."""
     mock_generate.return_value = BullBearAnalysis(**MOCK_ANALYSIS_DATA)
 
-    response = client.post("/api/ai/bull-bear", json={"symbol": "NVDA"})
+    response = client.post(
+        "/api/ai/bull-bear",
+        json={"symbol": "NVDA"},
+        headers=auth_headers,
+    )
 
     assert response.status_code == 200
     data = response.json()
@@ -56,38 +66,62 @@ def test_bull_bear_success_default_cache(mock_generate):
     assert len(data["bear_points"]) == 3
     assert "disclaimer" in data
     assert "generated_at" in data
-    mock_generate.assert_called_once_with("NVDA", force_refresh=False, user=None, db=ANY)
+    mock_generate.assert_called_once_with("NVDA", force_refresh=False, user=ANY, db=ANY)
 
 
 @patch("app.api.ai.generate_bull_bear_analysis", new_callable=AsyncMock)
-def test_bull_bear_force_refresh_flag(mock_generate):
+def test_bull_bear_supports_versioned_route(mock_generate, client, auth_headers):
+    mock_generate.return_value = BullBearAnalysis(**MOCK_ANALYSIS_DATA)
+
+    response = client.post(
+        "/api/v1/ai/bull-bear",
+        json={"symbol": "NVDA"},
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["symbol"] == "NVDA"
+    mock_generate.assert_awaited_once()
+
+
+@patch("app.api.ai.generate_bull_bear_analysis", new_callable=AsyncMock)
+def test_bull_bear_force_refresh_flag(mock_generate, client, auth_headers):
     """Prüft, ob force_refresh=True korrekt an den Service durchgereicht wird."""
     mock_generate.return_value = BullBearAnalysis(**MOCK_ANALYSIS_DATA)
 
     response = client.post(
         "/api/ai/bull-bear",
         json={"symbol": "NVDA", "force_refresh": True},
+        headers=auth_headers,
     )
 
     assert response.status_code == 200
-    mock_generate.assert_called_once_with("NVDA", force_refresh=True, user=None, db=ANY)
+    mock_generate.assert_called_once_with("NVDA", force_refresh=True, user=ANY, db=ANY)
 
 
 @patch("app.api.ai.generate_bull_bear_analysis", new_callable=AsyncMock)
-def test_bull_bear_not_found(mock_generate):
+def test_bull_bear_not_found(mock_generate, client, auth_headers):
     """Nicht gefundener Ticker muss HTTP 404 liefern."""
     mock_generate.side_effect = ValueError("Keine Kursdaten für 'INVALID' gefunden.")
 
-    response = client.post("/api/ai/bull-bear", json={"symbol": "INVALID"})
+    response = client.post(
+        "/api/ai/bull-bear",
+        json={"symbol": "INVALID"},
+        headers=auth_headers,
+    )
     assert response.status_code == 404
     assert "Keine Kursdaten" in response.json()["detail"]
 
 
 @patch("app.api.ai.generate_bull_bear_analysis", new_callable=AsyncMock)
-def test_bull_bear_service_failure(mock_generate):
+def test_bull_bear_service_failure(mock_generate, client, auth_headers):
     """Unerwartete API-Fehler müssen HTTP 502 liefern."""
     mock_generate.side_effect = RuntimeError("LLM Timeout")
 
-    response = client.post("/api/ai/bull-bear", json={"symbol": "NVDA"})
+    response = client.post(
+        "/api/ai/bull-bear",
+        json={"symbol": "NVDA"},
+        headers=auth_headers,
+    )
     assert response.status_code == 502
     assert "Fehler bei der KI-Analyse" in response.json()["detail"]

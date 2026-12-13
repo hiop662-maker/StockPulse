@@ -9,13 +9,12 @@ import pandas as pd
 import yfinance as yf
 from fastapi import HTTPException
 from google import genai
-from google.genai import types
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import User
 from app.schemas.ai import TechnicalCheckResponse
-from app.services.genai_client import get_genai_client, handle_genai_exception
+from app.services.genai_client import generate_structured_content, get_genai_client
 
 logger = logging.getLogger(__name__)
 
@@ -360,28 +359,22 @@ async def get_technical_check(
     )
 
     try:
-        response = await asyncio.wait_for(
-            asyncio.to_thread(
-                client.models.generate_content,
-                model=getattr(settings, "GEMINI_MODEL", "gemini-3.6-flash"),
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=(
-                        "Du bist ein technischer Marktanalyst für StockPulse. "
-                        "Analysiere Trendstrukturen, gleitende Durchschnitte (SMA 50/200), "
-                        "RSI-Zonen sowie Support- und Resistance-Level objektiv ohne Anlageberatung."
-                    ),
-                    response_mime_type="application/json",
-                    response_schema=TechnicalCheckResponse,
-                    temperature=0.2,
-                ),
+        result = await generate_structured_content(
+            client=client,
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            response_schema=TechnicalCheckResponse,
+            system_instruction=(
+                "Du bist ein technischer Marktanalyst für StockPulse. "
+                "Analysiere Trendstrukturen, gleitende Durchschnitte (SMA 50/200), "
+                "RSI-Zonen sowie Support- und Resistance-Level objektiv ohne Anlageberatung."
             ),
-            timeout=LLM_TIMEOUT_SECONDS,
+            temperature=0.2,
+            timeout_seconds=LLM_TIMEOUT_SECONDS,
+            service_name="technical_check_service",
+            is_custom_key=is_custom_key,
+            error_detail="Der technische KI-Chartcheck ist vorübergehend nicht verfügbar.",
         )
-        if not response.text:
-            raise ValueError("Gemini hat keinen technischen Chartcheck zurückgegeben.")
-
-        result = TechnicalCheckResponse.model_validate_json(response.text)
         if result.support_level is None:
             result.support_level = metrics["support_level"]
         if result.resistance_level is None:
@@ -396,14 +389,6 @@ async def get_technical_check(
             clean_symbol,
         )
         return _timeout_fallback_response(metrics)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        handle_genai_exception(exc, is_custom_key=is_custom_key)
-        raise HTTPException(
-            status_code=502,
-            detail="Der technische KI-Chartcheck ist vorübergehend nicht verfügbar.",
-        ) from exc
 
     _save_to_cache(clean_symbol, result)
     return result

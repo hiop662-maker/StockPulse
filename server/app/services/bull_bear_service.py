@@ -4,18 +4,18 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from fastapi import HTTPException
 from google import genai
-from google.genai import types
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.models import User
 from app.schemas.ai import BullBearAnalysis
 from app.api.stocks import get_stock_quote
-from app.services.genai_client import get_genai_client, handle_genai_exception
+from app.services.genai_client import generate_structured_content, get_genai_client
 
 # 24 Stunden TTL Cache (tägliches Caching)
 _CACHE: Dict[str, Dict[str, Any]] = {}
 CACHE_TTL_SECONDS = 24 * 60 * 60
+LLM_TIMEOUT_SECONDS = settings.AI_REQUEST_TIMEOUT_SECONDS
 
 
 def _get_from_cache(symbol: str) -> Optional[BullBearAnalysis]:
@@ -84,29 +84,25 @@ async def generate_bull_bear_analysis(
 
     is_custom_key = bool(user and user.encrypted_gemini_key)
     client = get_genai_client(user=user, db=db) if user else genai.Client(api_key=settings.GEMINI_API_KEY)
-    model_name = getattr(settings, "GEMINI_MODEL", "gemini-3.6-flash")
 
-    for attempt in range(3):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    response_schema=BullBearAnalysis,
-                    temperature=0.2,
-                ),
-            )
-            parsed = BullBearAnalysis.model_validate_json(response.text)
-            parsed.generated_at = datetime.now(timezone.utc).isoformat()
-            _save_to_cache(clean_symbol, parsed)
-            return parsed
-        except HTTPException:
-            raise
-        except Exception as e:
-            if ("503" in str(e) or "UNAVAILABLE" in str(e)) and attempt < 2:
-                await asyncio.sleep(2.0 * (attempt + 1))
-                continue
-            handle_genai_exception(e, is_custom_key=is_custom_key)
-            raise e
+    try:
+        parsed = await generate_structured_content(
+            client=client,
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+            response_schema=BullBearAnalysis,
+            system_instruction=system_instruction,
+            temperature=0.2,
+            timeout_seconds=LLM_TIMEOUT_SECONDS,
+            service_name="bull_bear_service",
+            is_custom_key=is_custom_key,
+            error_detail="Die Bull/Bear-Analyse ist vorübergehend nicht verfügbar.",
+        )
+        parsed.generated_at = datetime.now(timezone.utc).isoformat()
+        _save_to_cache(clean_symbol, parsed)
+        return parsed
+    except (asyncio.TimeoutError, TimeoutError) as exc:
+        raise HTTPException(
+            status_code=504,
+            detail="Die Bull/Bear-Analyse hat das Zeitlimit überschritten. Bitte versuche es erneut.",
+        ) from exc

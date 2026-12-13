@@ -572,16 +572,15 @@ function DashboardContent() {
                       baseCurrency={quote?.currency || "USD"}
                       displayCurrency={displayCurrency}
                       fxRate={fxRate}
+                      lazy
+                    />
+                    <BullBearCard symbol={ticker} lazy />
+                    <PeerGroupMoatCard
+                      symbol={ticker}
+                      onSelectPeer={handleSelectPeer}
+                      lazy
                     />
                   </>
-                )}
-                {/* KI Bull vs. Bear Card nur anzeigen, wenn aktiviert */}
-                {isAiEnabled && <BullBearCard symbol={ticker} />}
-                {user && isAiEnabled && (
-                  <PeerGroupMoatCard
-                    symbol={ticker}
-                    onSelectPeer={handleSelectPeer}
-                  />
                 )}
               </>
             )}

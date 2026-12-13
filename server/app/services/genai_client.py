@@ -1,8 +1,13 @@
+import asyncio
 import logging
 import os
-from typing import Optional
+import random
+import re
+from typing import Any, Optional, TypeVar
 from fastapi import HTTPException, status
 from google import genai
+from google.genai import types
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -10,6 +15,38 @@ from app.core.security import decrypt_api_key
 from app.db.models import User
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T", bound=BaseModel)
+
+_API_KEY_PATTERN = re.compile(r"AIza[0-9A-Za-z\-_]{10,}")
+_BEARER_PATTERN = re.compile(r"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/]+=*")
+_QUERY_KEY_PATTERN = re.compile(r"(?i)(api_key|key)=([^&\s\"']+)")
+_STATUS_CODE_PATTERN = re.compile(r"\b(400|401|403|404|429|500|502|503|504)\b")
+
+
+def sanitize_log_message(message: str) -> str:
+    """Maskiert sensible Credentials (Google-API-Keys, Bearer-Tokens, Key-Parameter) für Logs."""
+    sanitized = _API_KEY_PATTERN.sub("***REDACTED***", message)
+    sanitized = _BEARER_PATTERN.sub(r"\1***REDACTED***", sanitized)
+    sanitized = _QUERY_KEY_PATTERN.sub(r"\1=***REDACTED***", sanitized)
+    return sanitized
+
+
+def _extract_status_code(exc: Exception) -> Optional[int]:
+    for attr in ("code", "status_code"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    match = _STATUS_CODE_PATTERN.search(str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _is_retryable_503(exc: Exception) -> bool:
+    status_code = _extract_status_code(exc)
+    if status_code == 503:
+        return True
+    msg = str(exc).upper()
+    return "503" in msg or "UNAVAILABLE" in msg
 
 
 def validate_gemini_api_key(raw_key: str) -> bool:
@@ -94,3 +131,78 @@ def handle_genai_exception(exc: Exception, is_custom_key: bool) -> None:
             else "Der Server-API-Key ist ungültig oder nicht autorisiert."
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
+async def generate_structured_content(
+    *,
+    client: genai.Client,
+    model: str,
+    contents: str | list[Any],
+    response_schema: type[T],
+    system_instruction: str | None = None,
+    temperature: float = 0.2,
+    max_retries: int = 2,
+    timeout_seconds: float | None = None,
+    service_name: str = "ai_service",
+    is_custom_key: bool = False,
+    error_detail: str = "Die KI-Analyse ist vorübergehend nicht verfügbar.",
+) -> T:
+    """
+    Zentraler Helper für strukturierte JSON-Antworten über das Google GenAI SDK.
+    - Nicht-blockierende Ausführung über asyncio.to_thread
+    - ThinkingConfig(thinking_level="LOW") für niedrige Latenz
+    - Automatisches Retry bei transientem 503 UNAVAILABLE (exponentieller Backoff + Jitter)
+    - Sicheres Error-Logging mit Credential-Maskierung vor 502/429/401-Weiterleitung
+    """
+    config = types.GenerateContentConfig(
+        system_instruction=system_instruction,
+        response_mime_type="application/json",
+        response_schema=response_schema,
+        thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+        temperature=temperature,
+    )
+
+    async def _run_with_retries() -> T:
+        for attempt in range(max_retries + 1):
+            try:
+                response = await asyncio.to_thread(
+                    client.models.generate_content,
+                    model=model,
+                    contents=contents,
+                    config=config,
+                )
+                if not response.text:
+                    raise ValueError(
+                        "Gemini hat keine strukturierte Antwort zurückgegeben."
+                    )
+                return response_schema.model_validate_json(response.text)
+            except Exception as exc:
+                if _is_retryable_503(exc) and attempt < max_retries:
+                    delay = 0.5 * (2**attempt) + random.uniform(0.0, 0.25)
+                    await asyncio.sleep(delay)
+                    continue
+
+                status_code = _extract_status_code(exc)
+                safe_detail = sanitize_log_message(str(exc))
+                logger.error(
+                    "Gemini-Aufruf fehlgeschlagen | service=%s model=%s exception=%s status_code=%s detail=%s",
+                    service_name,
+                    model,
+                    type(exc).__name__,
+                    status_code,
+                    safe_detail,
+                )
+                handle_genai_exception(exc, is_custom_key=is_custom_key)
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=error_detail,
+                ) from exc
+
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=error_detail,
+        )
+
+    if timeout_seconds is not None:
+        return await asyncio.wait_for(_run_with_retries(), timeout=timeout_seconds)
+    return await _run_with_retries()

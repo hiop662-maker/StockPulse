@@ -9,6 +9,8 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3000",
     ]
     GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-4-hydrogen"
+    AI_REQUEST_TIMEOUT_SECONDS: float = 20.0
     ENCRYPTION_SECRET_KEY: str = ""
 
     # Erlaubt zusätzliche Felder aus .env und liest die Datei automatisch ein

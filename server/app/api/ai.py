@@ -24,6 +24,17 @@ router = APIRouter(prefix="/ai", tags=["AI Advisor"])
 versioned_ai_router = APIRouter(prefix="/api/v1/ai", tags=["AI Advisor"])
 
 
+def require_ai_enabled_user(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if not current_user.ai_features_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="KI-Funktionen sind in deinen Kontoeinstellungen deaktiviert.",
+        )
+    return current_user
+
+
 @router.get(
     "/fundamental-overview/{symbol}",
     response_model=FundamentalOverviewResponse,
@@ -35,7 +46,7 @@ versioned_ai_router = APIRouter(prefix="/api/v1/ai", tags=["AI Advisor"])
 async def get_fundamental_overview(
     symbol: str,
     force_refresh: bool = Query(default=False),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_ai_enabled_user),
     db: Session = Depends(get_db),
 ):
     return await generate_fundamental_overview(
@@ -57,7 +68,7 @@ async def get_fundamental_overview(
 async def get_technical_chart_check(
     symbol: str,
     force_refresh: bool = Query(default=False),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_ai_enabled_user),
     db: Session = Depends(get_db),
 ):
     return await get_technical_check(
@@ -79,7 +90,7 @@ async def get_technical_chart_check(
 async def get_peer_group_moat_analysis(
     symbol: str,
     force_refresh: bool = Query(default=False),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_ai_enabled_user),
     db: Session = Depends(get_db),
 ):
     return await get_peer_group_moat(
@@ -135,9 +146,10 @@ async def chat_advisor_stream(
 
 
 @router.post("/bull-bear", response_model=BullBearAnalysis)
+@versioned_ai_router.post("/bull-bear", response_model=BullBearAnalysis)
 async def get_bull_bear_case(
     payload: BullBearRequest,
-    current_user: Optional[User] = Depends(get_optional_current_user),
+    current_user: User = Depends(require_ai_enabled_user),
     db: Session = Depends(get_db),
 ):
     try:
