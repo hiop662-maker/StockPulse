@@ -11,11 +11,13 @@ from app.schemas.ai import (
     BullBearRequest,
     BullBearAnalysis,
     FundamentalOverviewResponse,
+    PeerGroupMoatResponse,
     TechnicalCheckResponse,
 )
 from app.services.ai_advisor import ai_service
 from app.services.bull_bear_service import generate_bull_bear_analysis
 from app.services.fundamental_overview_service import generate_fundamental_overview
+from app.services.peer_group_moat_service import get_peer_group_moat
 from app.services.technical_check_service import get_technical_check
 
 router = APIRouter(prefix="/ai", tags=["AI Advisor"])
@@ -59,6 +61,28 @@ async def get_technical_chart_check(
     db: Session = Depends(get_db),
 ):
     return await get_technical_check(
+        symbol,
+        force_refresh=force_refresh,
+        user=current_user,
+        db=db,
+    )
+
+
+@router.get(
+    "/peer-group-moat/{symbol}",
+    response_model=PeerGroupMoatResponse,
+)
+@versioned_ai_router.get(
+    "/peer-group-moat/{symbol}",
+    response_model=PeerGroupMoatResponse,
+)
+async def get_peer_group_moat_analysis(
+    symbol: str,
+    force_refresh: bool = Query(default=False),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return await get_peer_group_moat(
         symbol,
         force_refresh=force_refresh,
         user=current_user,
