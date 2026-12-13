@@ -394,19 +394,21 @@ function DashboardContent() {
             </button>
           </div>
 
-          {/* AI Drawer Trigger nur anzeigen, wenn KI aktiviert ist */}
+          {/* Ask Pulse Trigger nur anzeigen, wenn KI aktiviert ist */}
           {isAiEnabled && (
             <button
               type="button"
               onClick={() => setIsChatOpen((prev) => !prev)}
+              aria-expanded={isChatOpen}
+              aria-label={`Ask Pulse für ${ticker} ${isChatOpen ? "schließen" : "öffnen"}`}
               className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
                 isChatOpen
                   ? "bg-indigo-500 text-white ring-2 ring-indigo-400/50"
                   : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20"
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              KI-Analyse
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              Ask Pulse
             </button>
           )}
 
@@ -588,11 +590,26 @@ function DashboardContent() {
         </main>
       </div>
 
+      {/* Floating Action Button zum schnellen Öffnen von Ask Pulse */}
+      {isAiEnabled && !isChatOpen && (
+        <button
+          type="button"
+          onClick={() => setIsChatOpen(true)}
+          aria-label={`Ask Pulse für ${ticker} öffnen`}
+          className="fixed bottom-6 right-6 z-30 flex cursor-pointer items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-600 px-4 py-3 text-xs font-semibold text-white shadow-2xl shadow-indigo-600/30 transition hover:bg-indigo-500"
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <span>Ask Pulse ({ticker})</span>
+        </button>
+      )}
+
       {/* AI Chat Drawer nur rendern, wenn aktiviert */}
       {isAiEnabled && (
         <AiChatDrawer
           currentSymbol={ticker}
+          companyName={quoteName}
           isOpen={isChatOpen}
+          onClose={() => setIsChatOpen(false)}
         />
       )}
     </div>

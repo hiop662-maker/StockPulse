@@ -1,7 +1,8 @@
+import asyncio
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_user, get_optional_current_user
@@ -110,6 +111,71 @@ class AdvisorRequest(BaseModel):
     symbol: str
     question: str
     history: Optional[List[ChatMessageModel]] = []
+
+
+class ChatCoPilotRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, description="Aktiver Aktien-Ticker")
+    message: str = Field(..., min_length=1, description="Freitext-Frage an Ask Pulse")
+    company_name: Optional[str] = Field(
+        default=None, description="Optionaler Firmenname für den Kontext-Header"
+    )
+    history: Optional[List[ChatMessageModel]] = []
+    stream: bool = Field(
+        default=True,
+        description="Bei true wird die Antwort als SSE-Stream ausgeliefert, sonst als JSON",
+    )
+
+
+@router.post("/chat")
+@versioned_ai_router.post("/chat")
+async def copilot_chat(
+    req: ChatCoPilotRequest,
+    current_user: Optional[User] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),
+):
+    if current_user is not None and not current_user.ai_features_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="KI-Funktionen sind in deinen Kontoeinstellungen deaktiviert.",
+        )
+
+    clean_symbol = req.symbol.strip().upper()
+    clean_message = req.message.strip()
+    if not clean_message:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Die Nachricht darf nicht leer sein.",
+        )
+
+    history_dicts = [m.model_dump() for m in req.history] if req.history else []
+    if not req.stream:
+        reply = await asyncio.to_thread(
+            ai_service.analyze_stock,
+            clean_symbol,
+            clean_message,
+            history_dicts,
+            current_user,
+            db,
+            req.company_name,
+        )
+        return {"reply": reply, "symbol": clean_symbol}
+
+    return StreamingResponse(
+        ai_service.stream_copilot_chat(
+            clean_symbol,
+            clean_message,
+            history_dicts,
+            user=current_user,
+            db=db,
+            company_name=req.company_name,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.post("/advisor")

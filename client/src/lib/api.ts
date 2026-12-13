@@ -132,6 +132,80 @@ if (!res.ok || !res.body) {
   }
 }
 
+export async function sendAiChatMessage(
+  symbol: string,
+  message: string,
+  history: ChatMessage[] = [],
+  onChunk: (chunk: string) => void,
+  options?: {
+    companyName?: string;
+    signal?: AbortSignal;
+  }
+): Promise<void> {
+  const res = await fetch(`${BASE_URL}/ai/chat`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    signal: options?.signal,
+    body: JSON.stringify({
+      symbol: symbol.trim().toUpperCase(),
+      company_name: options?.companyName,
+      message,
+      history,
+      stream: true,
+    }),
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || `Fehler bei der Ask-Pulse-Anfrage: ${res.statusText}`
+    );
+  }
+
+  if (!res.body) {
+    throw new Error("Keine Streaming-Antwort von Ask Pulse erhalten.");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() || "";
+
+    for (const event of events) {
+      const dataLine = event
+        .split("\n")
+        .find((line) => line.startsWith("data: "));
+      if (!dataLine) continue;
+
+      const raw = dataLine.slice(6);
+      if (raw === "[DONE]") return;
+
+      try {
+        const parsed = JSON.parse(raw) as { chunk?: string; error?: string };
+        if (parsed.error) {
+          throw new Error(parsed.error);
+        }
+        if (parsed.chunk) {
+          onChunk(parsed.chunk);
+        }
+      } catch (err) {
+        if (err instanceof SyntaxError) {
+          onChunk(raw);
+        } else {
+          throw err;
+        }
+      }
+    }
+  }
+}
+
 export interface User {
   id: number;
   email: string;
