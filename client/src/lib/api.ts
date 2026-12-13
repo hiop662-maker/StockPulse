@@ -551,6 +551,37 @@ export async function fetchTechnicalCheck(
   return res.json();
 }
 
+export interface PeerGroupMoatResponse {
+  moat_rating: "None" | "Narrow" | "Wide";
+  moat_sources: string[];
+  competitive_advantage_summary: string;
+  top_peers: string[];
+  generated_at?: string;
+}
+
+export async function fetchPeerGroupMoat(
+  symbol: string,
+  signal: AbortSignal,
+  forceRefresh: boolean = false
+): Promise<PeerGroupMoatResponse> {
+  const query = forceRefresh ? "?force_refresh=true" : "";
+  const res = await fetch(
+    `${BASE_URL}/ai/peer-group-moat/${encodeURIComponent(symbol.trim().toUpperCase())}${query}`,
+    {
+      headers: getAuthHeaders(),
+      signal,
+    }
+  );
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(
+      errorData.detail || "Peer-Group- & Moat-Analyse konnte nicht geladen werden."
+    );
+  }
+  return res.json();
+}
+
 export async function fetchBullBearAnalysis(
   symbol: string,
   forceRefresh: boolean = false,
