@@ -1,27 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import {
-  Send,
-  Sparkles,
-  Bot,
-  User,
-  TrendingUp,
-  ShieldAlert,
-  Layers,
-  FileText,
-} from "lucide-react";
+import { Send, Sparkles, Bot, User } from "lucide-react";
 import { streamAiAdvisor, ChatMessage } from "@/lib/api";
 
 interface AiChatDrawerProps {
   currentSymbol: string;
   isOpen: boolean;
-}
-
-interface QuickAction {
-  label: string;
-  icon: React.ReactNode;
-  prompt: string;
 }
 
 export function AiChatDrawer({ currentSymbol, isOpen }: AiChatDrawerProps) {
@@ -30,36 +15,13 @@ export function AiChatDrawer({ currentSymbol, isOpen }: AiChatDrawerProps) {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const quickActions: QuickAction[] = [
-    {
-      label: "Fundamentale Übersicht",
-      icon: <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />,
-      prompt: `Erstelle eine prägnante fundamentale Zusammenfassung für ${currentSymbol}. Gehe dabei kurz auf Bewertung (KGV), Marktkapitalisierung und die jüngste Geschäftsentwicklung ein.`,
-    },
-    {
-      label: "Technischer Chart-Check",
-      icon: <TrendingUp className="w-3.5 h-3.5 text-amber-400 shrink-0" />,
-      prompt: `Analysiere die Lage für ${currentSymbol} anhand relevanter Durchschnitte (SMA 50, SMA 200) und des Momentum-Indikators RSI (14).`,
-    },
-    {
-      label: "Risiko-Assessment",
-      icon: <ShieldAlert className="w-3.5 h-3.5 text-red-400 shrink-0" />,
-      prompt: `Welche wesentlichen Risiken und Gegenwinde (z. B. makroökonomisch, Wettbewerb, Margendruck) bestehen aktuell für ${currentSymbol}?`,
-    },
-    {
-      label: "Peer-Group & Moat",
-      icon: <Layers className="w-3.5 h-3.5 text-emerald-400 shrink-0" />,
-      prompt: `Wer sind die wichtigsten direkten Konkurrenten von ${currentSymbol} und wie stark ist der wirtschaftliche Burggraben (Moat)?`,
-    },
-  ];
-
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
 
-  const handleSend = async (messageText?: string) => {
-    const textToSend = messageText || input;
-    if (!textToSend.trim() || isLoading) return;
+  const handleSend = async () => {
+    const textToSend = input.trim();
+    if (!textToSend || isLoading) return;
 
     const userMsg: ChatMessage = { role: "user", content: textToSend };
     const chatHistory = messages.map((m) => ({
@@ -73,7 +35,7 @@ export function AiChatDrawer({ currentSymbol, isOpen }: AiChatDrawerProps) {
       userMsg,
       { role: "assistant", content: "" },
     ]);
-    if (!messageText) setInput("");
+    setInput("");
     setIsLoading(true);
 
     try {
@@ -95,7 +57,7 @@ export function AiChatDrawer({ currentSymbol, isOpen }: AiChatDrawerProps) {
           });
         }
       );
-    } catch (err) {
+    } catch {
       setMessages((prev) => {
         const updated = [...prev];
         const lastIdx = updated.length - 1;
@@ -127,26 +89,6 @@ export function AiChatDrawer({ currentSymbol, isOpen }: AiChatDrawerProps) {
         </div>
       </div>
 
-      {/* Permanentes Quick-Actions Grid oben */}
-      <div className="p-3 border-b border-slate-800/80 bg-slate-950/40">
-        <div className="grid grid-cols-2 gap-2">
-          {quickActions.map((action, idx) => (
-            <button
-              key={idx}
-              type="button"
-              disabled={isLoading}
-              onClick={() => handleSend(action.prompt)}
-              className="flex items-center gap-2 p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/70 text-left transition disabled:opacity-50 cursor-pointer group"
-            >
-              {action.icon}
-              <span className="text-[11px] font-medium text-slate-300 group-hover:text-indigo-300 truncate">
-                {action.label}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* Chat Messages */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.length === 0 && (
@@ -155,7 +97,8 @@ export function AiChatDrawer({ currentSymbol, isOpen }: AiChatDrawerProps) {
               <Bot className="w-4 h-4" />
             </div>
             <p className="text-xs text-slate-400 max-w-[260px] mx-auto">
-              Wähle oben eine Analyse oder stelle eine eigene Frage zu {currentSymbol}.
+              Stelle eine eigene Rückfrage zu {currentSymbol} – z. B. zu
+              Bewertung, Risiken oder Chartstruktur.
             </p>
           </div>
         )}
