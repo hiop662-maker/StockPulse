@@ -113,7 +113,7 @@ export function TechnicalChartCheckCard({
         <button
           type="button"
           onClick={retry}
-          className="shrink-0 rounded-lg bg-slate-800 px-3 py-2 text-slate-200 transition hover:bg-slate-700"
+          className="shrink-0 cursor-pointer rounded-lg bg-slate-800 px-3 py-2 text-slate-200 transition hover:bg-slate-700"
         >
           Erneut versuchen
         </button>
@@ -188,7 +188,7 @@ export function TechnicalChartCheckCard({
             onClick={refresh}
             disabled={isRefreshing || isLoading}
             title="Chartcheck neu berechnen (Cache umgehen)"
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
+            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${isRefreshing ? "animate-spin text-indigo-400" : ""}`}

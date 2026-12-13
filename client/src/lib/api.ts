@@ -553,7 +553,8 @@ export async function fetchTechnicalCheck(
 
 export async function fetchBullBearAnalysis(
   symbol: string,
-  forceRefresh: boolean = false
+  forceRefresh: boolean = false,
+  signal?: AbortSignal
 ): Promise<BullBearAnalysis> {
   const res = await fetch(`${BASE_URL}/ai/bull-bear`, {
     method: "POST",
@@ -562,6 +563,7 @@ export async function fetchBullBearAnalysis(
       symbol: symbol.trim().toUpperCase(),
       force_refresh: forceRefresh,
     }),
+    signal,
   });
 
   if (!res.ok) {

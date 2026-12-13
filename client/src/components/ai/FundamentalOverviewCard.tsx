@@ -79,6 +79,7 @@ export function FundamentalOverviewCard({
     return (
       <section
         aria-label="Fundamentale Übersicht wird geladen"
+        aria-busy="true"
         className="min-h-[220px] animate-pulse rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4"
       >
         <div className="h-4 w-48 rounded bg-slate-800" />
@@ -96,16 +97,17 @@ export function FundamentalOverviewCard({
     return (
       <section
         aria-label="Fundamentale Übersicht"
+        role="alert"
         className="flex min-h-[220px] items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-5 text-sm"
       >
         <div className="flex items-center gap-2 text-rose-300">
-          <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+          <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
           <span>{error}</span>
         </div>
         <button
           type="button"
           onClick={retry}
-          className="shrink-0 rounded-lg bg-slate-800 px-3 py-2 text-slate-200 transition hover:bg-slate-700"
+          className="shrink-0 cursor-pointer rounded-lg bg-slate-800 px-3 py-2 text-slate-200 transition hover:bg-slate-700"
         >
           Erneut versuchen
         </button>
@@ -139,12 +141,12 @@ export function FundamentalOverviewCard({
         <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
           <Sparkles className="h-4 w-4 text-indigo-400" />
           Fundamentale Übersicht
-          <span className="text-xs font-medium text-slate-500">({symbol})</span>
+          <span className="text-xs font-medium text-slate-400">({symbol})</span>
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           {generatedAt && (
             <span
-              className="text-[10px] text-slate-400"
+              className="text-[11px] text-slate-400"
               title="Stand der fundamentalen Analyse"
             >
               Stand: {generatedAt}
@@ -155,7 +157,7 @@ export function FundamentalOverviewCard({
             onClick={refresh}
             disabled={isRefreshing || isLoading}
             title="Analyse neu generieren (Cache umgehen)"
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
+            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3 w-3 ${isRefreshing ? "animate-spin text-indigo-400" : ""}`}
